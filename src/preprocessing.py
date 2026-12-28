@@ -42,7 +42,6 @@ def clean_text(sms: str) -> str:
 
 def tokenize_and_lemmatize(cleaned_text) :
     
-    _ensure_nltk_resources()
 
     stop_words = _get_stop_words()
 

@@ -26,7 +26,7 @@ class SpamClassifier :
         if missing :
          raise FileNotFoundError(
                 "Missing model artifact(s): "
-                + ", ".join(missing)
+                + + ", ".join(map(str, missing)) 
                 + ". Did you run `python train.py` first?"
             )
 
