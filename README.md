@@ -3,14 +3,13 @@
 # 📩 Spam or Ham — SMS Classification API
 
 **A production-style machine-learning microservice that classifies SMS messages as _spam_ or _ham_ using a lightweight CPU-based inference pipeline.**
-NLP preprocessing → TF-IDF → Multinomial Naive Bayes, served with FastAPI, secured with API-key auth, containerized with Docker and deployed on Blitz.cloud.
+NLP preprocessing → TF-IDF → Multinomial Naive Bayes, served with FastAPI, secured with API-key auth. Includes a Dockerfile for running it in a container.
 
 ![Python](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi&logoColor=white)
 ![scikit-learn](https://img.shields.io/badge/scikit--learn-1.6-F7931E?logo=scikitlearn&logoColor=white)
 ![NLTK](https://img.shields.io/badge/NLTK-3.9-154F5B)
 ![Docker](https://img.shields.io/badge/Docker-ready-2496ED?logo=docker&logoColor=white)
-![Blitz.cloud](https://img.shields.io/badge/Deployed%20on-Blitz.cloud-0A66C2)
 
 </div>
 
@@ -29,23 +28,20 @@ NLP preprocessing → TF-IDF → Multinomial Naive Bayes, served with FastAPI, s
 9. [Getting Started (Local)](#9-getting-started-local)
 10. [Retraining the Model](#10-retraining-the-model)
 11. [Docker](#11-docker)
-12. [Deploying to Blitz.cloud](#12-deploying-to-blitzcloud)
-13. [Design Decisions](#13-design-decisions)
-14. [Limitations & Roadmap](#14-limitations--roadmap)
-15. [Author](#15-author)
+12. [Design Decisions](#12-design-decisions)
+13. [Limitations & Roadmap](#13-limitations--roadmap)
+14. [Author](#14-author)
 
 ---
 
 ## 1. Overview
 
-Unsolicited SMS (phishing links, fake prizes, premium-rate scams) is a real problem, and it is a textbook use case for text classification. This project takes the problem all the way from **raw data to a deployed service**, not just a notebook:
+Unsolicited SMS (phishing links, fake prizes, premium-rate scams) is a real problem, and it is a textbook use case for text classification. This project takes the problem all the way from **raw data to a working API**, not just a notebook:
 
 - an exploratory notebook comparing four classical models,
 - a reproducible training script that exports versioned artifacts,
 - a typed, documented REST API that loads those artifacts once at startup,
-- a Docker image and a Blitz.cloud deployment so anyone can call it over HTTP.
-
-> **Live API docs (Swagger UI):** `https://spam-or-ham-api.muhammed.blitz.cloud/docs`
+- a Dockerfile for running the API in a container.
 
 ---
 
@@ -54,7 +50,7 @@ Unsolicited SMS (phishing links, fake prizes, premium-rate scams) is a real prob
 | | |
 |---|---|
 | ⚡ **Fast inference** | Preprocessing + vectorization + prediction using a lightweight CPU-based inference pipeline. Artifacts are loaded once at startup, not per request. |
-| 🎯 **Precision-first model** | **0 false positives** on the held-out test set — legitimate messages are never flagged as spam (see [Model Performance](#5-model-performance)). |
+| 🎯 **Precision-first model** | **1.000 precision and 0.740 recall** for spam on the held-out test set: no legitimate message was flagged, but about 1 in 4 spam messages was missed (see [Model Performance](#5-model-performance)). |
 | 🔐 **API-key authentication** | `POST` endpoints require an `x-api-key` header. The key lives in an environment variable, never in the image or the repo. |
 | 📦 **Single + batch prediction** | Classify one message or up to **150 messages** in one call. |
 | 🧾 **Typed contracts** | Pydantic request/response models give automatic validation and an interactive OpenAPI schema at `/docs`. |
@@ -114,17 +110,17 @@ The dataset is **imbalanced**, which is why accuracy alone is a misleading metri
 ### Feature extraction & model
 
 - **TF-IDF** (unigrams, **5,870**-term vocabulary) fitted **on the training split only** to avoid data leakage.
-- **Multinomial Naive Bayes** (`alpha=1.0`) — the classifier deployed by the API.
+- **Multinomial Naive Bayes** (`alpha=1.0`) — the classifier used by the API.
 - **Label encoding:** `ham → 0`, `spam → 1`.
 - **Split:** random **80 / 20** train/test (`random_state=42`).
 
-**Model selection:** The deployed service uses Multinomial Naive Bayes (`alpha=1.0`) with TF-IDF features. The exploratory notebook contains the broader classical-model comparison and experimentation history.
+**Model selection:** The API uses Multinomial Naive Bayes (`alpha=1.0`) with TF-IDF features. The exploratory notebook contains the broader classical-model comparison and experimentation history.
 
 ---
 
 ## 5. Model Performance
 
-Metrics of the **deployed artifacts** (`models/*.pkl`), evaluated on the held-out test split (1,115 messages, 150 of them spam):
+Metrics of the **committed artifacts** (`models/*.pkl`), evaluated on the held-out test split (1,115 messages, 150 of them spam):
 
 | Metric (spam class) | Score |
 |---|---:|
@@ -148,11 +144,10 @@ Metrics of the **deployed artifacts** (`models/*.pkl`), evaluated on the held-ou
 ## 6. API Reference
 
 - **Base URL (local):** `http://127.0.0.1:8000`
-- **Base URL (deployed):** `https://spam-or-ham-api.muhammed.blitz.cloud`
-- **Swagger UI:** `https://spam-or-ham-api.muhammed.blitz.cloud/docs`
-- **Health:** `https://spam-or-ham-api.muhammed.blitz.cloud/health`
+- **Swagger UI:** `http://127.0.0.1:8000/docs`
+- **Health:** `http://127.0.0.1:8000/health`
 
-Interactive docs are available at **`/docs`** (Swagger) and **`/redoc`** on both.
+Interactive docs are available at **`/docs`** (Swagger) and **`/redoc`**.
 
 | Method | Endpoint | Auth | Description |
 |---|---|:---:|---|
@@ -166,7 +161,7 @@ Authentication is done with the header **`x-api-key: <your key>`**.
 ### `GET /health`
 
 ```bash
-curl https://spam-or-ham-api.muhammed.blitz.cloud/health
+curl http://127.0.0.1:8000/health
 ```
 ```json
 { "status": "ok", "model_loaded": true, "app_version": "1.0.0" }
@@ -175,7 +170,7 @@ curl https://spam-or-ham-api.muhammed.blitz.cloud/health
 ### `POST /predict`
 
 ```bash
-curl -X POST https://spam-or-ham-api.muhammed.blitz.cloud/predict \
+curl -X POST http://127.0.0.1:8000/predict \
   -H "Content-Type: application/json" \
   -H "x-api-key: $API_KEY" \
   -d '{"text": "WINNER!! You have won a free prize. Call 09061701461 now to claim your cash reward"}'
@@ -185,7 +180,7 @@ curl -X POST https://spam-or-ham-api.muhammed.blitz.cloud/predict \
 ```
 
 ```bash
-curl -X POST https://spam-or-ham-api.muhammed.blitz.cloud/predict \
+curl -X POST http://127.0.0.1:8000/predict \
   -H "Content-Type: application/json" \
   -H "x-api-key: $API_KEY" \
   -d '{"text": "Hey are we still meeting for lunch tomorrow?"}'
@@ -197,7 +192,7 @@ curl -X POST https://spam-or-ham-api.muhammed.blitz.cloud/predict \
 ### `POST /predict/batch`
 
 ```bash
-curl -X POST https://spam-or-ham-api.muhammed.blitz.cloud/predict/batch \
+curl -X POST http://127.0.0.1:8000/predict/batch \
   -H "Content-Type: application/json" \
   -H "x-api-key: $API_KEY" \
   -d '{"texts": ["Free entry in a weekly competition, text WIN to 80086", "ok see you at home"]}'
@@ -218,7 +213,7 @@ Results are returned **in the same order** as the input list.
 import requests
 
 resp = requests.post(
-    "https://spam-or-ham-api.muhammed.blitz.cloud/predict",
+    "http://127.0.0.1:8000/predict",
     headers={"x-api-key": "YOUR_API_KEY"},
     json={"text": "Congratulations! You've been selected for a free iPhone. Click now."},
     timeout=10,
@@ -290,10 +285,10 @@ All configuration is read from environment variables (or a local `.env` file) vi
 | `MODEL_PATH` | – | `models/Best_model.pkl` | Path to the classifier |
 | `TFIDF_VECTORIZER_PATH` | – | `models/tfidf_vectorizer.pkl` | Path to the vectorizer |
 | `LABEL_ENCODER_PATH` | – | `models/Label_encoder.pkl` | Path to the label encoder |
-| `PORT` | – | `8000` (container) | Provided by the hosting platform |
+| `PORT` | – | `10000` (container) | Port the container listens on |
 | `NLTK_DATA` | – | set in Dockerfile | Where NLTK corpora are stored |
 
-> 🔒 **Never commit `.env`.** It is already in `.gitignore` and `.dockerignore`. On Blitz.cloud, set `API_KEY` as an environment variable/secret in the service settings.
+> 🔒 **Never commit `.env`.** It is already in `.gitignore` and `.dockerignore`. When running the container, pass `API_KEY` as an environment variable.
 
 Example local `.env`:
 
@@ -365,67 +360,28 @@ The image is built for small size, cache efficiency and safety:
 - NLTK corpora downloaded **at build time** → no internet needed at runtime, no cold-start downloads,
 - only `src/` and `models/` are copied (no dataset, notebooks or secrets),
 - runs as a **non-root** user,
-- binds to `0.0.0.0` and the platform-provided `$PORT`.
+- binds to `0.0.0.0` and `$PORT` (default `10000`).
 
 ```bash
 # Build
 docker build -t spam-or-ham .
 
 # Run (the key is passed at runtime, never baked into the image)
-docker run --rm -p 8000:8000 -e API_KEY=dev-secret-key spam-or-ham
+docker run --rm -p 10000:10000 -e API_KEY=dev-secret-key spam-or-ham
 
 # Check
-curl http://localhost:8000/health
+curl http://localhost:10000/health
 ```
 
-Locally the container listens on port `8000` (the fallback when `PORT` is not set); on Blitz.cloud it listens on the platform-provided `PORT`.
+The container listens on port `10000` unless `PORT` is set. Running the API without Docker uses port `8000`.
 
 ---
 
-## 12. Deploying to Blitz.cloud
-
-The service is currently deployed on Blitz.cloud and publicly accessible:
-
-- **Base URL:** `https://spam-or-ham-api.muhammed.blitz.cloud`
-- **Swagger UI:** `https://spam-or-ham-api.muhammed.blitz.cloud/docs`
-- **Health:** `https://spam-or-ham-api.muhammed.blitz.cloud/health`
-
-**Deployment workflow**
-
-1. Push the project to GitHub (make sure `.env` is **not** committed).
-2. Connect the GitHub repository to Blitz.cloud.
-3. Select the `main` branch.
-4. Blitz detects the `Dockerfile` — keep it as the build/runtime configuration (runtime: Docker).
-5. Add `API_KEY` as an environment variable/secret in the service settings.
-6. Deploy. Blitz builds the Docker image and starts the service, which listens on the platform-provided `$PORT`.
-
-**Continuous deployment:** every new push to `main` triggers a new deployment automatically. The service uses no database.
-
-**Verify the deployment**
-
-```bash
-curl https://spam-or-ham-api.muhammed.blitz.cloud/health
-```
-```json
-{ "status": "ok", "model_loaded": true, "app_version": "1.0.0" }
-```
-
-Then open **`https://spam-or-ham-api.muhammed.blitz.cloud/docs`** for the Swagger UI. `/health` and `/docs` are public; `/predict` and `/predict/batch` require the `x-api-key` header:
-
-```bash
-curl -X POST https://spam-or-ham-api.muhammed.blitz.cloud/predict \
-  -H "Content-Type: application/json" \
-  -H "x-api-key: $API_KEY" \
-  -d '{"text": "URGENT! Your account has been suspended. Verify now."}'
-```
-
----
-
-## 13. Design Decisions
+## 12. Design Decisions
 
 | Decision | Why |
 |---|---|
-| **Multinomial Naive Bayes over heavier models** | Lightweight artifact, lightweight CPU inference, trivially cheap to host on a free tier, and **zero false positives** on the held-out test set. The model provides a lightweight serving footprint and a precision-first profile that is suitable for this deployment-oriented project. |
+| **Multinomial Naive Bayes over heavier models** | Lightweight artifact, lightweight CPU inference, trivially cheap to host on a free tier, and **1.000 precision with 0.740 recall** on the held-out test set. The model provides a lightweight serving footprint and a precision-first profile that is suitable for this deployment-oriented project. |
 | **Shared `preprocess()` for train & serve** | Eliminates training/serving skew — the most common silent failure in deployed NLP systems. |
 | **TF-IDF fitted on the training split only** | Prevents test-set information from leaking into the vocabulary and IDF weights, keeping reported metrics honest. |
 | **Model loaded once at import time** | No per-request disk I/O; startup fails fast with a clear message if an artifact is missing. |
@@ -436,7 +392,7 @@ curl -X POST https://spam-or-ham-api.muhammed.blitz.cloud/predict \
 
 ---
 
-## 14. Limitations & Roadmap
+## 13. Limitations & Roadmap
 
 **Known limitations**
 
@@ -459,7 +415,7 @@ curl -X POST https://spam-or-ham-api.muhammed.blitz.cloud/predict \
 
 ---
 
-## 15. Author
+## 14. Author
 
 **Muhammed Hussien** — AI student (Intelligent Systems), College of Artificial Intelligence, Menoufia University · Class of 2027 · Focused on Edge & Embedded AI.
 
