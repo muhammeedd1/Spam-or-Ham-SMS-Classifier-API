@@ -375,6 +375,8 @@ curl http://localhost:10000/health
 
 The container listens on port `10000` unless `PORT` is set. Running the API without Docker uses port `8000`.
 
+Previously deployed on Blitz.cloud using this Dockerfile; the hosted instance is currently paused.
+
 ---
 
 ## 12. Design Decisions
